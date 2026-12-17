@@ -21,6 +21,28 @@ jobs:
         run: |
           if (!(Test-Path Nova.exe)) { exit 0 }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
+      - name: Verify installation, desktop executable and removal
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installPath = Join-Path $env:LOCALAPPDATA 'Programs\NovaInvoiceDesktop'
+          $setup = Get-Item '.\Output\NovaInvoice-Desktop-Setup-2.0.exe'
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Installation failed" }
+          $exe = Join-Path $installPath 'Nova.exe'
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash .\Nova.exe).Hash) {throw 'Installed app mismatch'}
+          $p = Start-Process $exe -ArgumentList '--test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) {throw "Installed tests failed"}
+          $p = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 4
+          $p.Refresh()
+          if ($p.HasExited -or $p.MainWindowTitle -notlike 'NovaInvoice Desktop*') { throw 'Window failed to open' }
+          Write-Host $p.MainWindowTitle
+          $null = $p.CloseMainWindow()
+          if (!$p.WaitForExit(8000)) {throw 'Unable to close app'}
+          $p = Start-Process (Join-Path $installPath 'unins000.exe') -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path $exe)) {throw "Removal failed"}
+          Write-Host 'Installed, launched, closed and removed successfully'
       - uses: actions/upload-artifact@v4
         if: hashFiles('desktop/Output/*.exe') != ''
         with:
