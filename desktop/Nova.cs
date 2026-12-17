@@ -115,7 +115,7 @@ public class App:Form {
  void Nav(string text,int y,Action a){
   var b=At(nav,new Button{Text="    "+text,Font=F(10,true),FlatStyle=FlatStyle.Flat,BackColor=navy,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleLeft,Cursor=Cursors.Hand},0,y,185,46);
   b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=green;
-  b.Click+=(o,e)=>Safe(delegate{if(grid!=null&&!grid.IsDisposed&&mode!=null&&!mode.IsDisposed)Capture(false);a();});
+  b.Click+=(o,e)=>Safe(delegate{if(grid!=null&&!grid.IsDisposed&&mode!=null&&!mode.IsDisposed)ReadDraft(false);a();});
  }
  public App(bool testing){
   Text="NovaInvoice Desktop 2.0   •   Novacraft Technology";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -178,7 +178,7 @@ public class App:Form {
   string s=Convert.ToString(value).Trim();if(s=="")return 0;
   decimal n;if(!decimal.TryParse(s,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out n)||n>1000000000)throw new Exception("Use positive numbers with a decimal point.");return n;
  }
- void Capture(bool strict){
+ void ReadDraft(bool strict){
   if(loading)return;
   grid.EndEdit();draft.buyer=Read(customer);draft.date=issue.Value.ToString("yyyy-MM-dd");draft.due=due.Checked?due.Value.ToString("yyyy-MM-dd"):"";
   draft.@ref=reference.Text;draft.place=place.Text;draft.notes=notes.Text;draft.method=method.Text;draft.mode=mode.Text;draft.split=split.Text;
@@ -198,7 +198,7 @@ public class App:Form {
  bool updating;
  void Recalc(){
   if(loading||updating)return;updating=true;
-  try{Capture(false);}catch(Exception e){summary.Text=e.Message;}finally{updating=false;}
+  try{ReadDraft(false);}catch(Exception e){summary.Text=e.Message;}finally{updating=false;}
  }
  DateTimePicker DateBox(string label,string value,int x){
   L(label,x,78,150);DateTime dt;
@@ -210,9 +210,9 @@ public class App:Form {
   if(draft==null)draft=NewBill();
   Page("Invoice  #"+draft.no,draft.biz.name+"    /    "+(db.bills.Any(x=>x.no==draft.no)?"Editing saved invoice":"New invoice"));
   B("New",524,19,82,delegate{if(Ask("Discard current edits and start a new invoice?")){draft=null;Editor();}});
-  B("Preview",616,19,100,delegate{Capture(true);Preview(draft,size.Text);});
+  B("Preview",616,19,100,delegate{ReadDraft(true);Preview(draft,size.Text);});
   B("Save invoice",727,19,142,SaveBill,true);
-  issue=DateBox("Invoice date",25);due=DateBox("Due date",180);
+  issue=DateBox("Invoice date",draft.date,25);due=DateBox("Due date",draft.due,180);
   reference=T("PO / reference",draft.@ref,335,78,166);place=T("Place of supply",draft.place,515,78,182);
   var clients=C("Saved customer","Select customer",710,78,232,new[]{"Select customer"}.Concat(db.people.Select(x=>x.name+"  "+x.phone)).ToArray());
   customer=Fields(draft.buyer,false,135);
@@ -234,13 +234,13 @@ public class App:Form {
   size=C("Print size",db.paper,519,502,115,"A4","A5","Letter","80mm","58mm");
   notes=T("Notes / terms",draft.notes,646,502,296);
   summary=L("",25,565,917,50,12,true);summary.BackColor=Color.FromArgb(214,242,235);
-  B("Print / PDF",25,632,130,delegate{Capture(true);Print(draft,size.Text);});
+  B("Print / PDF",25,632,130,delegate{ReadDraft(true);Print(draft,size.Text);});
   B("Save & preview",776,632,166,delegate{var bill=draft;string paper=size.Text;SaveBill();if(draft==null)Preview(bill,paper);},true);
   grid.CellEndEdit+=(o,e)=>Recalc();mode.SelectedIndexChanged+=(o,e)=>Recalc();extra.TextChanged+=(o,e)=>Recalc();paid.TextChanged+=(o,e)=>Recalc();
   Ready();Recalc();
  }
  void SaveBill(){
-  Capture(true);if(db.bills.Any(b=>b.no==draft.no)&&!Ask("Replace saved invoice #"+draft.no+"?"))return;
+  ReadDraft(true);if(db.bills.Any(b=>b.no==draft.no)&&!Ask("Replace saved invoice #"+draft.no+"?"))return;
   var next=Clone(db);next.paper=size.Text;
   next.bills.RemoveAll(x=>x.no==draft.no);next.bills.Add(Clone(draft));
   next.people.RemoveAll(x=>x.name==draft.buyer.name&&x.phone==draft.buyer.phone);next.people.Add(Clone(draft.buyer));
@@ -398,7 +398,7 @@ public class App:Form {
  static void Check(bool ok){if(!ok)throw new Exception("Test assertion failed");}
  static void Test(){
   using(var a=new App(true)){
-   a.db.biz.name="Nova Test";a.Editor();a.customer["name"].Text="Customer";a.grid[0,0].Value="Repair";a.grid[4,0].Value="118";a.grid[6,0].Value="18";a.mode.SelectedIndex=1;a.Capture(true);
+   a.db.biz.name="Nova Test";a.Editor();a.customer["name"].Text="Customer";a.grid[0,0].Value="Repair";a.grid[4,0].Value="118";a.grid[6,0].Value="18";a.mode.SelectedIndex=1;a.ReadDraft(true);
    Bill b=a.draft;Check(b.no==101&&b.Base()==100&&b.Tax()==18&&b.Total()==118);
    b.mode="Exclusive";Check(b.Total()==139.24m);b.mode="No GST";Check(b.Total()==118);
    b.mode="Inclusive";a.db.bills.Add(Clone(b));Check(a.db.Next()==102);
