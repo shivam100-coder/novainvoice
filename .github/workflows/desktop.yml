@@ -26,7 +26,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $installPath = Join-Path $env:LOCALAPPDATA 'Programs\NovaInvoiceDesktop'
-          $setup = Get-Item '.\Output\NovaInvoice-Desktop-Setup-2.0.exe'
+          $setup = Get-Item '.\Output\NovaInvoice-Desktop-Setup-*.exe'
           $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Installation failed" }
           $exe = Join-Path $installPath 'Nova.exe'
@@ -47,4 +47,6 @@ jobs:
         if: hashFiles('desktop/Output/*.exe') != ''
         with:
           name: NovaInvoice-Desktop
-          path: desktop/Output/*.exe
+          path: |
+            desktop/Output/*.exe
+            desktop/Sample-Invoice.pdf
