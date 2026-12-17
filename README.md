@@ -1,13 +1,13 @@
-# NovaInvoice Desktop 2.0
+# NovaInvoice Desktop 2.1
 Offline Windows billing by Novacraft Technology. The current application is in **desktop/**. It uses C# and Windows Forms with the Windows .NET Framework 4.8. No browser, web server or internet connection is needed for billing.
 
 ## Installation
-Extract the Windows desktop artifact from a successful [Windows build](https://github.com/shivam100-coder/novainvoice/actions/workflows/desktop.yml). Run NovaInvoice-Desktop-Setup-2.0.exe. The unsigned per-user setup creates Start and Desktop shortcuts. Use Windows Settings > Apps > NovaInvoice Desktop to remove it. Local records remain on the PC.
+Extract the Windows desktop artifact from a successful [Windows build](https://github.com/shivam100-coder/novainvoice/actions/workflows/desktop.yml). Run NovaInvoice-Desktop-Setup-2.1.exe. The unsigned per-user setup creates Start and Desktop shortcuts. Use Windows Settings > Apps > NovaInvoice Desktop to remove it. Local records remain on the PC.
 
 ## First invoice
 1. Save your business details and choose a logo. The blue and green N identifies the application. Your own logo appears on the invoice.
 2. Enter the customer, billing and shipping address. Type your first item in the grid. Use Add item for extra lines or after choosing a catalogue entry. Enter decimal quantities with a dot. Select the tax mode and split manually. Amounts use INR. Charges are added after tax.
-3. Choose A4, A5, Letter, 80mm or 58mm. Save & preview issues the invoice. Print / PDF opens the Windows printer dialog. Select Microsoft Print to PDF to create a file if available. Match thermal paper with the driver. Check print preview first. Long bills continue on extra pages.
+3. Choose A4, A5, Letter, 80mm or 58mm. Save & preview issues the invoice. Print opens the Windows printer dialog. Save PDF exports an image-based PDF directly, even without a printer. Save the invoice separately to add it to the sales register. Match thermal paper with the driver. Check print preview first. Long bills continue on extra pages.
 4. Use Sales register to edit the cumulative amount received, copy a bill or export the filtered records. Only saved invoices persist. Drafts are in memory.
 
 ## Data and migration
