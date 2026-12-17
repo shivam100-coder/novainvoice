@@ -1,14 +1,21 @@
-# NovaInvoice 1.0
-Offline single-business billing tool by Novacraft Technology for Windows x64 with Microsoft Edge.
+# NovaInvoice Desktop 2.0
+Offline Windows billing by Novacraft Technology. The current application is in **desktop/**. It uses C# and Windows Forms with the Windows .NET Framework 4.8. No browser, web server or internet connection is needed for billing.
 
-Run NovaInvoice-Setup-x64.exe and confirm installation. Launch from Start or Desktop using the same Windows account and Edge profile. Set the company name, logo, address and payment details. First invoice is 101. Select customer suggestions or enter a new name. Product names are the catalogue keys. Check the tax mode, place of supply and tax split manually. Discounts apply before tax extraction/calculation. Other charges are added after tax. Use Edit in Sales register to update the cumulative amount received. Copy starts a new bill.
+## Installation
+Extract the Windows desktop artifact from a successful [Windows build](https://github.com/shivam100-coder/novainvoice/actions/workflows/desktop.yml). Run NovaInvoice-Desktop-Setup-2.0.exe. The unsigned per-user setup creates Start and Desktop shortcuts. Use Windows Settings > Apps > NovaInvoice Desktop to remove it. Local records remain on the PC.
 
-Choose Print / PDF, match the paper size in the printer driver, turn off browser headers and footers and check the preview. Large bills can span pages. For PDF choose Save as PDF.
+## First invoice
+1. Save your business details and choose a logo. The blue and green N identifies the application. Your own logo appears on the invoice.
+2. Enter the customer, billing and shipping address. Type your first item in the grid. Use Add item for extra lines or after choosing a catalogue entry. Enter decimal quantities with a dot. Select the tax mode and split manually. Amounts use INR. Charges are added after tax.
+3. Choose A4, A5, Letter, 80mm or 58mm. Save & preview issues the invoice. Print / PDF opens the Windows printer dialog. Select Microsoft Print to PDF to create a file if available. Match thermal paper with the driver. Check print preview first. Long bills continue on extra pages.
+4. Use Sales register to edit the cumulative amount received, copy a bill or export the filtered records. Only saved invoices persist. Drafts are in memory.
 
-## Protect your records
-Data is in localStorage in the Edge profile. Space is limited and this is single-user software. Use one window at a time. Export private JSON backups regularly to a separate drive and before clearing browsing data or uninstalling. Restore replaces the current database. CSV is for reporting only. Do not upload customer backups here. This version has no cloud sync, GST filing, IRN integration or immutable audit log.
+## Data and migration
+The per-user data file is %LOCALAPPDATA%\\Novacraft\\NovaInvoiceDesktop\\Invoices.json. One previous version is kept alongside it. Use Backup & restore to save regular private copies on another drive. Files are unencrypted. Do not commit backups. Use one Windows session at a time.
 
-Close NovaInvoice and choose Windows Settings > Apps > NovaInvoice > Uninstall. Edge data stays in the profile. The uninstaller itself remains in %LOCALAPPDATA%\NovacraftNovaInvoice and may be deleted afterwards.
+If you have data in the earlier Edge version, use Backup & restore there to export JSON before uninstalling. In Desktop select Restore / import v1. This replaces the active database and saves a local pre-restore copy. Compare totals and the next number after importing.
 
-## Build and checks
-On Linux x86-64 with GCC and GNU binutils supporting i386pep, run `bash build.sh`, then `node check.js`. The setup is unsigned. The application is embedded in the EXE. Opening index.html separately creates a separate data store. Optional print smoke tests use Python with Playwright, Chromium and PyMuPDF.
+No stock ledger, online GST filing, IRN service, multi-user sync or immutable audit trail is included. Confirm your business-specific invoice requirements before issuing live bills.
+
+## Build
+On Windows x64 with .NET Framework 4.8 and Inno Setup 6, run desktop/build.ps1 in Windows PowerShell, then compile desktop/setup.iss with ISCC. The build runs the desktop self-tests before packaging. The old root HTML and build.sh are for the legacy Edge version only.
