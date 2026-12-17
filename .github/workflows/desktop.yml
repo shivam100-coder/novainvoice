@@ -1,0 +1,28 @@
+name: Windows desktop
+on:
+  push:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test
+        run: |
+          if (!(Test-Path Nova.cs)) { exit 0 }
+          ./build.ps1
+      - name: Package
+        run: |
+          if (!(Test-Path Nova.exe)) { exit 0 }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('desktop/Output/*.exe') != ''
+        with:
+          name: NovaInvoice-Desktop
+          path: desktop/Output/*.exe
