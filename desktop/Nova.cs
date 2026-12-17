@@ -118,12 +118,12 @@ public class App:Form {
   b.Click+=(o,e)=>Safe(delegate{if(grid!=null&&!grid.IsDisposed&&mode!=null&&!mode.IsDisposed)ReadDraft(false);a();});
  }
  public App(bool testing){
-  Text="NovaInvoice Desktop 2.0   •   Novacraft Technology";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+  Text="NovaInvoice Desktop 2.1   •   Novacraft Technology";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Font=F(9);BackColor=bg;Size=new Size(1230,830);MinimumSize=new Size(810,560);StartPosition=FormStartPosition.CenterScreen;WindowState=FormWindowState.Maximized;
   body.Dock=DockStyle.Fill;body.AutoScroll=true;Controls.Add(body);nav.Dock=DockStyle.Left;nav.Width=185;nav.BackColor=navy;Controls.Add(nav);
   At(nav,new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom},12,20,42,42);
   At(nav,new Label{Text="NovaInvoice",ForeColor=Color.White,Font=F(14,true)},53,27,132,36);
-  At(nav,new Label{Text="DESKTOP    /    2.0",ForeColor=Color.Turquoise},22,74,160,24);
+  At(nav,new Label{Text="DESKTOP    /    2.1",ForeColor=Color.Turquoise},22,74,160,24);
   Nav("Invoice editor",126,Editor);Nav("Sales register",172,Register);Nav("Customers",218,()=>DirectoryPage(true));Nav("Products & services",264,()=>DirectoryPage(false));Nav("Business profile",330,Profile);Nav("Backup & restore",376,Backup);
   At(nav,new Label{Text="OFFLINE\nNovacraft Technology",ForeColor=Color.LightSteelBlue,Anchor=AnchorStyles.Bottom|AnchorStyles.Left},19,nav.Height-65,165,56);
   if(!testing&&File.Exists(file))db=Parse(File.ReadAllText(file));
@@ -234,7 +234,8 @@ public class App:Form {
   size=C("Print size",db.paper,519,502,115,"A4","A5","Letter","80mm","58mm");
   notes=T("Notes / terms",draft.notes,646,502,296);
   summary=L("",25,565,917,50,12,true);summary.BackColor=Color.FromArgb(214,242,235);
-  B("Print / PDF",25,632,130,delegate{ReadDraft(true);Print(draft,size.Text);});
+  B("Print",25,632,130,delegate{ReadDraft(true);Print(draft,size.Text);});
+  B("Save PDF",165,632,130,delegate{ReadDraft(true);SavePdf(draft,size.Text);},true);
   B("Save & preview",776,632,166,delegate{var bill=draft;string paper=size.Text;SaveBill();if(draft==null)Preview(bill,paper);},true);
   grid.CellEndEdit+=(o,e)=>Recalc();mode.SelectedIndexChanged+=(o,e)=>Recalc();extra.TextChanged+=(o,e)=>Recalc();paid.TextChanged+=(o,e)=>Recalc();
   Ready();Recalc();
@@ -266,9 +267,10 @@ public class App:Form {
   q.TextChanged+=(o,e)=>refresh();filter.SelectedIndexChanged+=(o,e)=>refresh();refresh();
   Func<Bill> selected=delegate{if(g.CurrentRow==null)throw new Exception("Select an invoice.");return (Bill)g.CurrentRow.Tag;};
   B("Preview",25,575,105,()=>Preview(selected(),paper.Text));
-  B("Print / PDF",140,575,115,()=>Print(selected(),paper.Text),true);
+  B("Print",140,575,115,()=>Print(selected(),paper.Text),true);
   B("Edit / payment",265,575,145,delegate{var b=selected();if(draft==null||Ask("Replace the open draft?")){draft=Clone(b);Editor();}});
   B("Copy bill",420,575,107,delegate{var b=Clone(selected());if(draft!=null&&!Ask("Replace the open draft?"))return;draft=NewBill();draft.lines=b.lines;draft.buyer=b.buyer;draft.mode=b.mode;draft.split=b.split;draft.place=b.place;Editor();});
+  B("Save PDF",670,575,115,()=>SavePdf(selected(),paper.Text),true);
   B("Export CSV",538,575,121,()=>Export(g));
   B("+ New invoice",775,22,150,delegate{if(draft==null||Ask("Discard the open draft?")){draft=null;Editor();}},true);
   Ready();
@@ -316,6 +318,228 @@ public class App:Form {
   });
   L("To migrate from version 1, export its JSON backup and select Restore / import v1 here.\nBackups contain customer details. Keep them private. Uninstalling retains your data.",25,310,870,82,10);
   Ready();
+ }
+ // Print and PDF share a 300 dpi surface. The layout uses a 756-unit content grid.
+ class Sheet {
+  Graphics g; Bill b; int next,number; float k,H;
+  Color ink=Color.FromArgb(21,44,68),accent=Color.FromArgb(0,111,101),muted=Color.FromArgb(66,88,106),
+   pale=Color.FromArgb(240,245,249),mint=Color.FromArgb(225,245,241),edge=Color.FromArgb(183,199,211);
+  public Sheet(Bill bill){b=bill;}
+  static string Join(params string[] parts){return String.Join("   •   ",parts.Where(x=>!String.IsNullOrWhiteSpace(x)));}
+  static string Date(string s){DateTime dt;return DateTime.TryParse(s,out dt)?dt.ToString("dd MMM yyyy"):s;}
+  Font FontAt(float n,bool strong){return new Font("Segoe UI",n*k,strong?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+  float Measure(string s,float w,float n,bool strong=false){
+   if(String.IsNullOrWhiteSpace(s))return 0;
+   using(var f=FontAt(n,strong))return (float)Math.Ceiling(g.MeasureString(s,f,(int)(w*k)).Height/k)+2;
+  }
+  void Txt(string s,float x,float y,float w,float h,float n,Color color,bool strong=false,int align=0){
+   if(String.IsNullOrWhiteSpace(s))return;
+   using(var brush=new SolidBrush(color))
+   using(var fmt=new StringFormat{Alignment=(StringAlignment)align,LineAlignment=StringAlignment.Center})
+   using(var f=FontAt(n,strong))g.DrawString(s,f,brush,new RectangleF(x*k,y*k,w*k,h*k),fmt);
+  }
+  void Rect(float x,float y,float w,float h,Color color){
+   using(var brush=new SolidBrush(color))g.FillRectangle(brush,x*k,y*k,w*k,h*k);
+  }
+  void Box(float x,float y,float w,float h){
+   using(var pen=new Pen(edge,k*.8f))g.DrawRectangle(pen,x*k,y*k,w*k,h*k);
+  }
+  string[] Cells(Item i,int pos){
+   return new[]{(pos+1).ToString(),i.title,i.hsn,i.qty.ToString("0.###")+" "+i.unit,M(i.rate),i.disc.ToString("0.##")+"%",b.mode=="No GST"?"—":i.tax.ToString("0.##")+"%\n"+M(i.Tax(b.mode)),M(i.Amount(b.mode))};
+  }
+  float[] widths={36,192,79,78,109,62,85,115};
+  int[] align={1,0,1,1,2,2,2,2};
+  string[] headings={"#","Item / service","HSN / SAC","Qty","Rate","Disc.","GST","Amount"};
+  public bool Draw(Graphics canvas,float width,float height){
+   g=canvas;k=width/756f;H=height/k;number++;
+   g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+   Party p=b.biz,c=b.buyer;
+   string business=String.Join("\n",new[]{Join(p.address,p.state,p.pin),Join(p.phone,p.email),String.IsNullOrWhiteSpace(p.gst)?"":"GSTIN  "+p.gst}.Where(x=>!String.IsNullOrWhiteSpace(x)));
+   string contact=String.Join("\n",new[]{Join(c.address,c.state,c.pin),Join(c.phone,c.email),String.IsNullOrWhiteSpace(c.gst)?"":"GSTIN  "+c.gst}.Where(x=>!String.IsNullOrWhiteSpace(x)));
+   string shipping=String.IsNullOrWhiteSpace(c.ship)?(String.IsNullOrWhiteSpace(c.address)?"Same as billing address":Join(c.address,c.state,c.pin)):c.ship;
+   float lx=String.IsNullOrEmpty(p.logo)?15:113;
+   var totals=new List<KeyValuePair<string,string>>();
+   Action<string,decimal> add=(name,n)=>totals.Add(new KeyValuePair<string,string>(name,M(n)));
+   add("Subtotal",b.lines.Sum(i=>i.Gross()));
+   decimal discount=b.lines.Sum(i=>i.Discount());
+   if(discount>0)add("Discount",-discount);
+   if(b.mode!="No GST"){
+    add("Taxable value",b.Base());
+    if(b.split=="IGST")add("IGST",b.Tax());
+    else{decimal half=Decimal.Floor(b.Tax()*50)/100;add("CGST",half);add("SGST",b.Tax()-half);}
+   }
+   if(b.extra!=0)add("Other charges",b.extra);
+   add("Grand total",b.Total());add("Received",b.paid);add("Balance due",b.Due());
+   string pay=String.Join("\n",new[]{b.method,p.bank,String.IsNullOrWhiteSpace(p.upi)?"":"UPI  "+p.upi}.Where(x=>!String.IsNullOrWhiteSpace(x)));
+   string terms=b.notes??"";
+   float titleH=Measure(p.name,530-lx,24,true),top=Math.Max(114,36+titleH+Measure(business,530-lx,13));
+   float metaH=Math.Max(62,39+new[]{Date(b.date),Date(b.due),b.@ref,b.place}.Max(x=>Measure(x,162,14,true)));
+   float addrH=Math.Max(132,53+Math.Max(Measure(c.name,348,17,true)+Measure(contact,348,13),Measure(shipping,348,14)));
+   float table=top+metaH+addrH+34;
+   float summaryH=Math.Max(34+totals.Count*27,55+Measure(pay,389,14)+(terms.Length==0?0:32+Measure(terms,389,13)));
+   float end=H-127-summaryH;
+   if(end-table<36)throw new Exception("Shorten the address or notes to leave room for invoice items.");
+   float font=14,pad=16;var heights=new List<float>();
+   for(int level=0;level<=6;level++){
+    font=14-level*.5f;pad=16-level*2;
+    heights.Clear();float used=0;
+    for(int j=next;j<b.lines.Count;j++){
+     string[] row=Cells(b.lines[j],j);float max=0;
+     for(int z=0;z<8;z++)max=Math.Max(max,Measure(row[z],widths[z]-12,font,z==7));
+     heights.Add(max+pad);used+=max+pad;
+     if(used>end-table)break;
+    }
+    if(used<=end-table)break;
+   }
+   int take=0;float allocated=0;
+   foreach(float h in heights){if(allocated+h>end-table)break;allocated+=h;take++;}
+   if(take==0)throw new Exception("An item is too tall for this page. Shorten the description.");
+   bool more=next+take<b.lines.Count;
+   if(more){
+    end=H-64;
+    while(next+take<b.lines.Count){
+     var row=Cells(b.lines[next+take],next+take);float max=0;
+     for(int z=0;z<8;z++)max=Math.Max(max,Measure(row[z],widths[z]-12,font,z==7));
+     if(allocated+max+pad>end-table||next+take+1==b.lines.Count)break;
+     if(take<heights.Count)heights[take]=max+pad;else heights.Add(max+pad);
+     allocated+=max+pad;take++;
+    }
+   }
+   Rect(0,0,756,5,accent);
+   using(var image=Decode(p.logo)){
+    if(image!=null){
+     float r=Math.Min(86f/image.Width,86f/image.Height);
+     g.DrawImage(image,(13+(86-image.Width*r)/2)*k,(top-image.Height*r)*k/2,image.Width*r*k,image.Height*r*k);
+    }
+   }
+   Txt(p.name,lx,15,530-lx,titleH,24,ink,true);
+   Txt(business,lx,18+titleH,530-lx,top-titleH-26,13,muted);
+   Txt(b.mode=="No GST"?"INVOICE":"TAX INVOICE",530,top/2-36,211,36,27,accent,true,2);
+   Txt("# "+b.no,530,top/2+2,211,30,20,ink,true,2);
+   Rect(0,top,756,metaH,pale);
+   string[] labels={"INVOICE DATE","DUE DATE","REFERENCE","PLACE OF SUPPLY"};
+   string[] vals={Date(b.date),Date(b.due),b.@ref,b.place};
+   for(int j=0;j<4;j++){
+    float x=189*j+13;
+    Txt(labels[j],x,top+8,162,19,11,muted,true);
+    Txt(String.IsNullOrWhiteSpace(vals[j])?"—":vals[j],x,top+26,162,metaH-32,14,ink,true);
+    if(j>0)Rect(x-13,top+12,1,metaH-24,edge);
+   }
+   float y=top+metaH;
+   Txt("BILL TO",14,y+12,350,20,12,accent,true);
+   float cn=Measure(c.name,348,17,true);
+   Txt(c.name,14,y+34,348,cn,17,ink,true);
+   Txt(contact,14,y+36+cn,348,Measure(contact,348,13),13,muted);
+   Rect(378,y+16,1,addrH-32,edge);
+   Txt("SHIP TO",393,y+12,348,20,12,accent,true);
+   Txt(shipping,393,y+34,348,Measure(shipping,348,14),14,ink);
+   Rect(0,table-34,756,34,ink);
+   float col=0;
+   for(int j=0;j<8;j++){
+    Txt(headings[j],col+4,table-34,widths[j]-8,34,12,Color.White,true,align[j]);
+    col+=widths[j];
+   }
+   float fill=Math.Min(20,(end-table-allocated)/take);
+   y=table;
+   for(int j=0;j<take;j++){
+    var cell=Cells(b.lines[next+j],next+j);float h=heights[j]+fill;
+    if(j%2==1)Rect(0,y,756,h,Color.FromArgb(248,250,252));
+    col=0;
+    for(int z=0;z<8;z++){
+     Txt(cell[z],col+6,y,widths[z]-12,h,font,ink,z==7,align[z]);col+=widths[z];
+    }
+    y+=h;Rect(0,y,756,.8f,edge);
+   }
+   while(y+47<end){y+=47;Rect(0,y,756,.6f,pale);}
+   col=0;
+   for(int j=0;j<7;j++){col+=widths[j];Rect(col,table,.8f,end-table,edge);}
+   Box(0,table,756,end-table);next+=take;
+   if(more)Txt("Continued on page "+(number+1),15,end+4,725,30,14,ink,true,2);
+   else{
+    float sy=end+14;
+    Txt("PAYMENT DETAILS",14,sy,386,20,12,accent,true);
+    float ph=Measure(pay,389,14);
+    Txt(pay,14,sy+22,389,ph,14,ink);
+    if(terms.Length>0){
+     Txt("NOTES & TERMS",14,sy+ph+32,389,19,12,accent,true);
+     Txt(terms,14,sy+ph+53,389,Measure(terms,389,13),13,muted);
+    }
+    float ty=sy;
+    foreach(var t in totals){
+     bool grand=t.Key=="Grand total",balance=t.Key=="Balance due";
+     Color color=grand?Color.White:balance?accent:ink;
+     if(grand||balance)Rect(422,ty,334,27,grand?ink:mint);
+     Txt(t.Key,433,ty,140,27,14,color,grand||balance);
+     Txt(t.Value,568,ty,178,27,grand?16:14,color,true,2);ty+=27;
+    }
+    Rect(0,H-119,756,.9f,edge);
+    Txt("Thank you for your business.",14,H-101,371,62,17,ink,true);
+    Rect(507,H-59,232,1,muted);
+    Txt("Authorised signatory",507,H-58,232,26,12,muted,true,1);
+   }
+   Rect(0,H-28,756,1,accent);
+   Txt("Invoice #"+b.no+"    /    "+(b.mode=="No GST"?"No GST":"GST "+b.mode.ToLowerInvariant()),5,H-27,610,27,11,muted);
+   Txt("Page "+number,620,H-27,130,27,11,muted,true,2);
+   return more;
+  }
+ }
+ static void Dimensions(string paper,Bill b,out int w,out int h,out int m){
+  w=827;h=1169;m=35;
+  if(paper=="A5"){w=583;h=827;}if(paper=="Letter"){w=850;h=1100;}
+  if(paper.EndsWith("mm")){w=paper=="58mm"?228:315;h=Math.Min(12000,650+b.lines.Count*100);m=14;}
+ }
+ static Bitmap Raster(Sheet sheet,int w,int h,out bool more){
+  var bmp=new Bitmap(w*3,h*3,System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+  try{using(var g=Graphics.FromImage(bmp)){g.Clear(Color.White);more=sheet.Draw(g,w*3,h*3);}return bmp;}
+  catch{bmp.Dispose();throw;}
+ }
+ static string Pt(int n){return (n*.72).ToString("0.##",CultureInfo.InvariantCulture);}
+ static int ExportPdf(Bill b,string paper,string path){
+  int w,h,m;Dimensions(paper,b,out w,out h,out m);
+  var sheet=new Sheet(b);var roll=new Renderer(b,true);
+  int pages=0;bool more=true;
+  string tmp=path+"."+Guid.NewGuid()+".tmp";
+  try{
+   using(var stream=File.Create(tmp)){
+    var offsets=new Dictionary<int,long>();
+    Action<string> write=s=>{var bytes=Encoding.ASCII.GetBytes(s);stream.Write(bytes,0,bytes.Length);};
+    Action<int> start=n=>{offsets[n]=stream.Position;write(n+" 0 obj\n");};
+    write("%PDF-1.4\n");start(1);write("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    while(more){
+     int id=3+pages*3;pages++;
+     if(pages>b.lines.Count+15)throw new Exception("Unable to paginate the invoice.");
+     bool thermal=paper.EndsWith("mm");
+     using(var image=thermal?new Bitmap(w-2*m,h-2*m):Raster(sheet,w-2*m,h-2*m,out more)){
+      if(thermal){using(var g=Graphics.FromImage(image)){g.Clear(Color.White);more=roll.Draw(g,image.Width,image.Height);}}
+      start(id);
+      write("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+Pt(w)+" "+Pt(h)+"] /Resources << /XObject << /Im "+(id+1)+" 0 R >> >> /Contents "+(id+2)+" 0 R >>\nendobj\n");
+      using(var ms=new MemoryStream()){
+       var codec=System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(x=>x.MimeType=="image/jpeg");
+       using(var settings=new System.Drawing.Imaging.EncoderParameters(1)){
+        settings.Param[0]=new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality,95L);
+        image.Save(ms,codec,settings);
+       }
+       start(id+1);write("<< /Type /XObject /Subtype /Image /Width "+image.Width+" /Height "+image.Height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+ms.Length+" >>\nstream\n");
+       ms.WriteTo(stream);write("\nendstream\nendobj\n");
+      }
+      string content="q "+Pt(w-2*m)+" 0 0 "+Pt(h-2*m)+" "+Pt(m)+" "+Pt(m)+" cm /Im Do Q\n";
+      start(id+2);write("<< /Length "+content.Length+" >>\nstream\n"+content+"endstream\nendobj\n");
+     }
+    }
+    start(2);write("<< /Type /Pages /Count "+pages+" /Kids ["+String.Join(" ",Enumerable.Range(0,pages).Select(i=>(3+3*i)+" 0 R"))+"] >>\nendobj\n");
+    long pos=stream.Position;write("xref\n0 "+(offsets.Count+1)+"\n0000000000 65535 f \n");
+    for(int i=1;i<=offsets.Count;i++)write(offsets[i].ToString("D10")+" 00000 n \n");
+    write("trailer\n<< /Size "+(offsets.Count+1)+" /Root 1 0 R >>\nstartxref\n"+pos+"\n%%EOF\n");
+   }
+   if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);
+   return pages;
+  }finally{if(File.Exists(tmp))File.Delete(tmp);}
+ }
+ void SavePdf(Bill b,string paper){
+  using(var d=new SaveFileDialog{Filter="PDF document|*.pdf",FileName="Invoice-"+b.no+".pdf",DefaultExt="pdf",AddExtension=true}){
+   if(d.ShowDialog(this)!=DialogResult.OK)return;
+   int pages=ExportPdf(b,paper,d.FileName);Info("PDF saved  •  "+pages+" page(s)\n"+d.FileName);
+  }
  }
  class Renderer {
   Bill bill;bool roll;int index,page;List<Tuple<string,float,bool>> rows;
@@ -372,22 +596,29 @@ public class App:Form {
   }
  }
  static void SetPaper(PrintDocument d,string paper,Bill b){
-  int w=827,h=1169,m=35;
-  if(paper=="A5"){w=583;h=827;}if(paper=="Letter"){w=850;h=1100;}
-  if(paper.EndsWith("mm")){w=paper=="58mm"?228:315;h=Math.Min(12000,650+b.lines.Count*100);m=14;}
+  int w,h,m;Dimensions(paper,b,out w,out h,out m);
   var ps=d.PrinterSettings.PaperSizes.Cast<PaperSize>().FirstOrDefault(x=>Math.Abs(x.Width-w)<3&&Math.Abs(x.Height-h)<4);
   d.DefaultPageSettings.PaperSize=ps??new PaperSize(paper,w,h);d.DefaultPageSettings.Margins=new Margins(m,m,m,m);d.DefaultPageSettings.Landscape=false;
  }
  static PrintDocument Document(Bill b,string paper){
   var d=new PrintDocument{DocumentName="NovaInvoice-"+b.no,OriginAtMargins=true};
-  var renderer=new Renderer(b,paper.EndsWith("mm"));
-  d.BeginPrint+=(o,e)=>renderer.Reset();
-  d.PrintPage+=(o,e)=>{e.HasMorePages=renderer.Draw(e.Graphics,e.MarginBounds.Width,e.MarginBounds.Height);};
+  var renderer=new Renderer(b,true);Sheet sheet=null;
+  d.BeginPrint+=(o,e)=>{renderer.Reset();sheet=new Sheet(b);};
+  d.PrintPage+=(o,e)=>{
+   int w=e.MarginBounds.Width,h=e.MarginBounds.Height;
+   if(paper.EndsWith("mm"))e.HasMorePages=renderer.Draw(e.Graphics,w,h);
+   else{
+    bool more;
+    using(var image=Raster(sheet,w,h,out more)){
+     e.Graphics.DrawImage(image,new Rectangle(0,0,w,h));e.HasMorePages=more;
+    }
+   }
+  };
   SetPaper(d,paper,b);return d;
  }
  void Preview(Bill b,string paper){
   using(var d=Document(b,paper))
-  using(var v=new PrintPreviewDialog{Document=d,Width=1040,Height=780,UseAntiAlias=true,Icon=Icon})v.ShowDialog(this);
+  using(var v=new PrintPreviewDialog{Document=d,WindowState=FormWindowState.Maximized,UseAntiAlias=true,Icon=Icon}){v.PrintPreviewControl.AutoZoom=true;v.ShowDialog(this);}
  }
  void Print(Bill b,string paper){
   using(var d=Document(b,paper))
@@ -404,6 +635,24 @@ public class App:Form {
    b.mode="Inclusive";a.db.bills.Add(Clone(b));Check(a.db.Next()==102);
    string tmp=Path.GetTempFileName();try{Write(a.db,tmp);Write(a.db,tmp);Check(Parse(File.ReadAllText(tmp)).bills[0].Total()==118);}finally{File.Delete(tmp);File.Delete(tmp+".previous");}
    a.Register();a.DirectoryPage(true);a.DirectoryPage(false);a.Backup();
+   var sample=new Bill{no=101,date="2026-12-17",due="2026-12-19",mode="No GST",paid=1000,place="Rajasthan",@ref="PO-1024",notes="Please quote the invoice number when making a payment."};
+   sample.biz.name="Novacraft Technology";sample.biz.address="Jaipur";sample.biz.state="Rajasthan";sample.biz.email="billing@example.com";
+   sample.buyer.name="Sample Customer";sample.buyer.address="Malviya Nagar, Jaipur";sample.buyer.state="Rajasthan";sample.buyer.pin="302017";
+   using(var icon=new Icon("Nova.ico"))using(var bitmap=icon.ToBitmap())using(var buffer=new MemoryStream()){
+    bitmap.Save(buffer,System.Drawing.Imaging.ImageFormat.Png);sample.biz.logo="data:image/png;base64,"+Convert.ToBase64String(buffer.ToArray());
+   }
+   sample.lines.Add(new Item{title="Wireless keyboard",hsn="8471",qty=2,rate=1500,disc=2});
+   sample.lines.Add(new Item{title="USB-C docking station",hsn="8471",qty=2,rate=3000,disc=2});
+   sample.lines.Add(new Item{title="External SSD",hsn="8523",qty=2,rate=5000,disc=2});
+   Check(sample.Total()==18620&&sample.Due()==17620);
+   Check(ExportPdf(sample,"A4","Sample-Invoice.pdf")==1);
+   sample.mode="Exclusive";foreach(var item in sample.lines)item.tax=18;
+   foreach(string format in new[]{"A5","Letter","A4"}){
+    string path=Path.GetTempFileName();try{Check(ExportPdf(sample,format,path)==1);}finally{File.Delete(path);}
+   }
+   for(int i=0;i<65;i++)sample.lines.Add(Clone(sample.lines[0]));
+   var sheets=new Sheet(sample);
+   int count=0;bool again=true;while(again){using(var bitmap=Raster(sheets,757,1099,out again)){count++;Check(count<15);}}Check(count>1);
    using(var bmp=new Bitmap(1200,1600))using(var g=Graphics.FromImage(bmp)){
     g.PageUnit=GraphicsUnit.Pixel;
     foreach(int w in new[]{757,513,780,287,200}){
